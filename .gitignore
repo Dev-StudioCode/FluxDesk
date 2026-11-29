@@ -8,3 +8,9 @@ obj/
 review.md
 *.o
 *.dll
+
+# AI review and handoff notes
+WINDHAWK_HANDOFF.md
+review.md
+ai review.md
+*.log
