@@ -34,7 +34,7 @@ Under Windows 11, the **Desktop Window Manager (DWM)** performs real-time intera
 This repository provides two distinct, production-ready implementations tailored to different deployment needs:
 
 1. **[`/desktop-app`](desktop-app/)**: Standalone, zero-dependency C# / WPF desktop application featuring an interactive Fluent dark dashboard, real-time desktop preview cards, system tray integration, and an automatic slideshow engine.
-2. **[`/windhawk-mod`](windhawk-mod/)**: High-performance native C++ mod injected directly into `explorer.exe` via [Windhawk](https://windhawk.net/) for zero RAM overhead (< 1 MB), sub-millisecond in-process event handling, and permanent shell integration.
+2. **[`/windhawk-mod`](windhawk-mod/)**: Isolated native C++20 Tool Mod (`windhawk.exe`) via [Windhawk](https://windhawk.net/) with zero Explorer function hooks, resilient `TaskbarCreated` COM recovery, and native DWM wallpaper preloading.
 
 ---
 
@@ -49,7 +49,7 @@ FluxDesk/
 │   ├── README.md             # Desktop app technical documentation
 │   └── LICENSE               # MIT License
 │
-├── windhawk-mod/             # In-Process C++ Windhawk Mod for explorer.exe
+├── windhawk-mod/             # Native C++ Windhawk Tool Mod (windhawk.exe)
 │   ├── virtual-desktop-wallpaper-switch.wh.cpp  # Complete Windhawk mod source code
 │   ├── windhawk_api.h        # Windhawk API reference header
 │   ├── README.md             # Windhawk mod architecture & compilation guide
@@ -66,7 +66,7 @@ FluxDesk/
 | Dimension | Desktop Application (`/desktop-app`) | Windhawk Mod (`/windhawk-mod`) |
 | :--- | :--- | :--- |
 | **Language** | C# (WPF / .NET Framework 4.8) | C++20 (MinGW / Clang via Windhawk) |
-| **Execution Domain** | Standalone user-space process (`.exe`) | Injected dynamic module inside `explorer.exe` |
+| **Execution Domain** | Standalone user-space process (`.exe`) | Dedicated tool mod process (`windhawk.exe`) |
 | **User Interface** | Interactive Fluent Dark Window + Tray | Native Windhawk Mod Settings UI |
 | **Event Detection** | COM service queries & timer polling | Native `IVirtualDesktopNotification` sink & function hooks |
 | **Memory Footprint** | ~35 MB (CLR + UI thread) | **< 1 MB** (zero extra processes) |

@@ -5,7 +5,7 @@
 **Project FluxDesk - Windhawk Native Mod Edition**
 
 [![Windhawk Engine](https://img.shields.io/badge/Engine-Windhawk%20v1.4%2B-7952b3?style=flat-square&logo=visual-studio-code&logoColor=white)](https://windhawk.net/)
-[![Target Process](https://img.shields.io/badge/Target-explorer.exe-0078d4?style=flat-square&logo=windows&logoColor=white)](https://microsoft.com/windows)
+[![Target Process](https://img.shields.io/badge/Mode-Tool%20Mod%20(windhawk.exe)-0078d4?style=flat-square&logo=windows&logoColor=white)](https://microsoft.com/windows)
 [![Windows 11 Compatible](https://img.shields.io/badge/OS-Windows%2011%2024H2%2B-00a4ef?style=flat-square&logo=windows11&logoColor=white)](https://microsoft.com)
 [![Language](https://img.shields.io/badge/Language-C%2B%2B20-00599c?style=flat-square&logo=c%2B%2B&logoColor=white)](https://en.cppreference.com/)
 [![Windhawk Users](https://windhawk-badges.luizbizzio.com/mod/virtual-desktop-wallpaper-switch/users)](https://windhawk.net/mods/virtual-desktop-wallpaper-switch)
@@ -31,7 +31,7 @@
 
 Under Windows 11 Version 24H2 (Build 26100+), Windows natively supports distinct per-desktop wallpapers through the internal Shell virtual desktop manager (`IVirtualDesktopManagerInternal`). When wallpapers are properly assigned to virtual desktops ahead of time, Windows preloads the desktop surfaces so that touchpad gestures (such as 3- and 4-finger swipes) transition smoothly between workspaces.
 
-**Virtual Desktop Wallpaper Switch** runs inside `explorer.exe` on a dedicated worker thread. It reads images from a configured folder (or explicit per-desktop paths) and assigns them to each virtual desktop. It also listens for desktop creation and destruction events via `IVirtualDesktopNotificationService` to automatically synchronize wallpapers as workspaces change.
+**Virtual Desktop Wallpaper Switch** runs as an isolated Windhawk Tool Mod (`windhawk.exe`) with zero in-process hooks inside `explorer.exe`. On a dedicated STA worker thread, it reads images from a configured folder (or explicit per-desktop paths) and assigns them via cross-process COM to each virtual desktop. It listens for desktop creation and destruction events via `IVirtualDesktopNotificationService`, monitors `TaskbarCreated` broadcasts for resilient Explorer restarts, and uses a non-blocking Win32 timer loop so system broadcasts never stall.
 
 ---
 
