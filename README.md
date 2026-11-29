@@ -68,9 +68,9 @@ FluxDesk/
 | **Language** | C# (WPF / .NET Framework 4.8) | C++20 (MinGW / Clang via Windhawk) |
 | **Execution Domain** | Standalone user-space process (`.exe`) | Dedicated tool mod process (`windhawk.exe`) |
 | **User Interface** | Interactive Fluent Dark Window + Tray | Native Windhawk Mod Settings UI |
-| **Event Detection** | COM service queries & timer polling | Native `IVirtualDesktopNotification` sink & function hooks |
-| **Memory Footprint** | ~35 MB (CLR + UI thread) | **< 1 MB** (zero extra processes) |
-| **Touchpad Gestures** | Preloaded via external COM calls | **Direct internal Explorer/DWM texture cache** |
+| **Event Detection** | COM service queries & timer polling | Cross-process `IVirtualDesktopNotification` sink (zero hooks) |
+| **Memory Footprint** | ~35 MB (CLR + UI thread) | **< 2 MB** (isolated `windhawk.exe` tool process) |
+| **Touchpad Gestures** | Preloaded via external COM calls | **Native Windows 11 24H2+ DWM preloading** |
 | **Best For** | Visual management, thumbnail previews, manual controls | Zero-overhead, permanent Windows integration |
 
 ---
@@ -88,7 +88,7 @@ FluxDesk.exe
 ### Option B: Installing the Windhawk Mod
 1. Install [Windhawk](https://windhawk.net/) (v1.4+).
 2. Enable Developer mode (`Options` menu -> **Advanced Settings** -> Developer channel).
-3. Click **"New mod"**, paste the code from [`windhawk-mod/virtual-desktop-wallpaper-switch.cpp`](windhawk-mod/virtual-desktop-wallpaper-switch.cpp), and click **"Compile Mod"**.
+3. Click **"New mod"**, paste the code from [`windhawk-mod/virtual-desktop-wallpaper-switch.wh.cpp`](windhawk-mod/virtual-desktop-wallpaper-switch.wh.cpp), and click **"Compile Mod"**.
 4. Configure your wallpapers and slideshow options directly in the mod's **Settings** tab.
 
 ---
