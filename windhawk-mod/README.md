@@ -23,6 +23,10 @@
   <b>A lightweight Windhawk mod for Windows 11 (24H2+) that assigns distinct wallpapers across virtual desktops, preloads them for smooth touchpad transitions, and backs up original wallpapers in persistent storage.</b>
 </p>
 
+<br/>
+
+![Distinct wallpapers per virtual desktop in Windows 11 Task View](../assets/virtual-desktops-preview.jpg)
+
 </div>
 
 ---

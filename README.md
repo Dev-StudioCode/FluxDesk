@@ -21,6 +21,10 @@
   <b>A comprehensive solution engineered to eliminate black screen flicker during 3- and 4-finger touchpad transitions on Windows 11 by pre-rendering and caching distinct wallpapers directly inside Desktop Window Manager (DWM).</b>
 </p>
 
+<br/>
+
+![Distinct wallpapers per virtual desktop in Windows 11 Task View](assets/virtual-desktops-preview.jpg)
+
 </div>
 
 ---
@@ -42,6 +46,7 @@ This repository provides two distinct, production-ready implementations tailored
 
 ```
 FluxDesk/
+├── assets/                   # Project screenshots and preview media
 ├── desktop-app/              # Standalone C# .NET Desktop Application
 │   ├── src/                  # WPF UI, Win32 COM Interop, Slideshow Engine, Config Manager
 │   ├── build.bat             # 1-second standalone build script using native csc.exe
