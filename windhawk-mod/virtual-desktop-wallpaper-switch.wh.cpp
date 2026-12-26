@@ -2,7 +2,7 @@
 // @id              virtual-desktop-wallpaper-switch
 // @name            Virtual Desktop Wallpaper Switch
 // @description     Set unique background wallpapers for each Windows 11 (24H2+) virtual desktop.
-// @version         1.2.0
+// @version         1.3.0
 // @author          Dev-StudioCode
 // @github          https://github.com/Dev-StudioCode
 // @homepage        https://github.com/Dev-StudioCode/FluxDesk
@@ -22,7 +22,7 @@ Assigns, preloads, and coordinates distinct background wallpapers across virtual
 ### Key Features
 * **Per-Desktop Wallpapers**: Assigns individual background images per virtual workspace from a folder or specific overrides.
 * **Cycle & Refresh Hotkeys**: Optional global shortcuts to cycle only the active desktop's wallpaper through the folder or immediately re-shuffle and re-apply wallpapers across all desktops.
-* **Touchpad Preloading**: Proactively pre-warms the Windows thumbnail cache for left and right adjacent virtual desktops after switches and assignments so 4-finger touchpad swipe transitions have adjacent wallpaper thumbnails ready without blank frames.
+* **Touchpad & Fast-Switch Preloading**: Proactively pre-warms thumbnails (`IThumbnailCache`) and Windows OS standby file pages for all virtual desktops (ordered closest-first from the active desktop) after assignments, cycles, and switches so both 4-finger touchpad swipes and non-adjacent jumps render without cold decode stalls.
 * **Persistent Wallpaper Backup**: Safely saves original desktop wallpaper paths to Windhawk mod storage before any assignment is applied, ensuring your original backgrounds can be restored even across Explorer restarts or reboots.
 * **Isolated Tool Mod Design**: Runs as a dedicated background tool mod process (`windhawk.exe`) making COM calls to the Immersive Shell, guaranteeing Explorer stability with zero in-process hooks.
 
@@ -30,7 +30,7 @@ Assigns, preloads, and coordinates distinct background wallpapers across virtual
 * **What Windows Stores**: The mod assigns backgrounds using `IVirtualDesktopManagerInternal::SetDesktopWallpaper`. Windows persists per-desktop wallpapers in the user registry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops\{GUID}`.
 * **Restoration on Exit**: When `restoreOriginalOnUnload` is enabled (default), unloading or disabling the mod restores your original desktop wallpapers from Windhawk storage and clears the saved backup entries. If disabled, the assigned wallpapers remain active in Windows settings and storage entries are cleared for a fresh baseline.
 * **Position Sync & Cloned Overrides**: Assignments follow desktop positions when desktops are created, removed, or reordered. If a newly created unassigned desktop inherits an override wallpaper from the active desktop, the mod reverts it to the pre-mod baseline wallpaper (without creating a per-desktop backup for that new desktop).
-* **Thumbnail Cache Pre-warming**: Calling `IThumbnailCache::GetThumbnail` (`WTS_EXTRACT`) stores thumbnails for adjacent desktop wallpapers in Windows' local thumbnail cache (`%LocalAppData%\Microsoft\Windows\Explorer\thumbcache_*.db`). Windows manages and evicts this cache automatically, and cached entries persist after the mod is unloaded.
+* **Thumbnail Cache Pre-warming**: Calling `IThumbnailCache::GetThumbnail` (`WTS_EXTRACT`) stores thumbnails for virtual desktop wallpapers in Windows' local thumbnail cache (`%LocalAppData%\Microsoft\Windows\Explorer\thumbcache_*.db`). Windows manages and evicts this cache automatically, and cached entries persist after the mod is unloaded. The background pre-warm thread also performs read-only sequential reads on assigned wallpaper files and existing `%AppData%\Microsoft\Windows\Themes\TranscodedWallpaperCache` entries to keep them warm in the OS standby cache.
 * **Optional Global Hotkeys**: When `cycleWallpaperHotkey` or `refreshWallpapersHotkey` is configured, the mod registers the shortcut via Win32 `RegisterHotKey` on its background window while active and unregisters it on unload or settings reload. Both hotkeys default to empty (disabled). Manual per-desktop cycle picks follow desktop position and reset on settings reload, refresh hotkey, or mod restart. Parse or registration failures are logged cleanly via `Wh_Log`.
 
 ### Compatibility Note
