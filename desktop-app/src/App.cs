@@ -106,7 +106,8 @@ namespace FluxDesk
                     }
                 );
 
-                // 3. Immediately assign and preload distinct wallpapers for every virtual desktop!
+                // 3. Snapshot existing wallpapers, then assign and preload distinct wallpapers for every virtual desktop!
+                _rotator.BackupOriginalWallpapers();
                 _rotator.RotateAll();
                 _rotator.Start();
 
@@ -140,6 +141,7 @@ namespace FluxDesk
             if (_rotator != null)
             {
                 _rotator.Stop();
+                _rotator.RestoreOriginalWallpapersOnExit();
             }
             if (_trayManager != null)
             {

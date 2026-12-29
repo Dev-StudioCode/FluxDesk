@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Web.Script.Serialization;
 using Microsoft.Win32;
@@ -12,6 +13,9 @@ namespace FluxDesk
         public bool Shuffle { get; set; }
         public bool StartWithWindows { get; set; }
         public bool EnableGuard { get; set; }
+        public bool RestoreOriginalOnExit { get; set; }
+        public string BaselineWallpaper { get; set; }
+        public Dictionary<string, string> OriginalDesktopWallpapers { get; set; }
 
         public AppConfig()
         {
@@ -19,7 +23,10 @@ namespace FluxDesk
             Shuffle = true;
             StartWithWindows = false;
             EnableGuard = true;
+            RestoreOriginalOnExit = true;
             WallpaperFolder = "";
+            BaselineWallpaper = "";
+            OriginalDesktopWallpapers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -52,6 +59,20 @@ namespace FluxDesk
             if (config == null)
             {
                 config = new AppConfig();
+            }
+
+            if (config.BaselineWallpaper == null)
+            {
+                config.BaselineWallpaper = "";
+            }
+
+            if (config.OriginalDesktopWallpapers == null)
+            {
+                config.OriginalDesktopWallpapers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            }
+            else
+            {
+                config.OriginalDesktopWallpapers = new Dictionary<string, string>(config.OriginalDesktopWallpapers, StringComparer.OrdinalIgnoreCase);
             }
 
             if (string.IsNullOrEmpty(config.WallpaperFolder) || !Directory.Exists(config.WallpaperFolder))

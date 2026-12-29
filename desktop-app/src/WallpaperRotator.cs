@@ -11,6 +11,7 @@ namespace FluxDesk
         private readonly VirtualDesktopService _vdService;
         private readonly AppConfig _config;
         private readonly List<string> _images = new List<string>();
+        private readonly HashSet<string> _runtimeSetGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Random _rand = new Random();
         private readonly DispatcherTimer _timer = new DispatcherTimer();
         private int _currentIndex = 0;
@@ -111,6 +112,102 @@ namespace FluxDesk
             }
         }
 
+        public void SetRestoreOriginalOnExit(bool restore)
+        {
+            _config.RestoreOriginalOnExit = restore;
+            ConfigManager.Save(_config);
+        }
+
+        public void BackupOriginalWallpapers()
+        {
+            if (_config.OriginalDesktopWallpapers == null)
+            {
+                _config.OriginalDesktopWallpapers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            }
+
+            bool changed = false;
+            var desktops = _vdService.GetAllDesktops();
+
+            foreach (var d in desktops)
+            {
+                string key = d.Id.ToString("D");
+                if (!_config.OriginalDesktopWallpapers.ContainsKey(key) &&
+                    !string.IsNullOrEmpty(d.WallpaperPath) &&
+                    File.Exists(d.WallpaperPath))
+                {
+                    _config.OriginalDesktopWallpapers[key] = d.WallpaperPath;
+                    changed = true;
+                }
+
+                if (string.IsNullOrEmpty(_config.BaselineWallpaper) &&
+                    d.IsActive &&
+                    !string.IsNullOrEmpty(d.WallpaperPath) &&
+                    File.Exists(d.WallpaperPath))
+                {
+                    _config.BaselineWallpaper = d.WallpaperPath;
+                    changed = true;
+                }
+            }
+
+            if (string.IsNullOrEmpty(_config.BaselineWallpaper))
+            {
+                var sb = new System.Text.StringBuilder(512);
+                if (Win32.SystemParametersInfo(Win32.SPI_GETDESKWALLPAPER, (uint)sb.Capacity, sb, 0))
+                {
+                    string sysWallpaper = sb.ToString();
+                    if (!string.IsNullOrEmpty(sysWallpaper) && File.Exists(sysWallpaper))
+                    {
+                        _config.BaselineWallpaper = sysWallpaper;
+                        changed = true;
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                ConfigManager.Save(_config);
+            }
+        }
+
+        public void RestoreOriginalWallpapersOnExit()
+        {
+            try
+            {
+                if (_config.RestoreOriginalOnExit && _config.OriginalDesktopWallpapers != null)
+                {
+                    var desktops = _vdService.GetAllDesktops();
+                    foreach (var d in desktops)
+                    {
+                        string key = d.Id.ToString("D");
+                        string origPath;
+                        if (_config.OriginalDesktopWallpapers.TryGetValue(key, out origPath) &&
+                            !string.IsNullOrEmpty(origPath) &&
+                            File.Exists(origPath))
+                        {
+                            _vdService.SetDesktopWallpaperByGuid(d.Id, origPath);
+                        }
+                        else if (_runtimeSetGuids.Contains(key) &&
+                                 !string.IsNullOrEmpty(_config.BaselineWallpaper) &&
+                                 File.Exists(_config.BaselineWallpaper))
+                        {
+                            _vdService.SetDesktopWallpaperByGuid(d.Id, _config.BaselineWallpaper);
+                        }
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                if (_config.OriginalDesktopWallpapers != null)
+                {
+                    _config.OriginalDesktopWallpapers.Clear();
+                }
+                _config.BaselineWallpaper = "";
+                _runtimeSetGuids.Clear();
+                ConfigManager.Save(_config);
+            }
+        }
+
         public void Start()
         {
             ResetTimer();
@@ -189,9 +286,13 @@ namespace FluxDesk
             }
 
             // Apply and preload to Windows Explorer & DWM
+            var desktops = _vdService.GetAllDesktops();
             for (int i = 0; i < desktopCount; i++)
             {
-                _vdService.SetDesktopWallpaper(i, selectedImages[i]);
+                if (_vdService.SetDesktopWallpaper(i, selectedImages[i]) && i < desktops.Count)
+                {
+                    _runtimeSetGuids.Add(desktops[i].Id.ToString("D"));
+                }
             }
 
             if (OnRotated != null)
@@ -224,7 +325,10 @@ namespace FluxDesk
                 chosen = _images[_rand.Next(_images.Count)];
             }
 
-            _vdService.SetDesktopWallpaper(desktopIndex, chosen);
+            if (_vdService.SetDesktopWallpaper(desktopIndex, chosen) && desktopIndex >= 0 && desktopIndex < desktops.Count)
+            {
+                _runtimeSetGuids.Add(desktops[desktopIndex].Id.ToString("D"));
+            }
 
             if (OnRotated != null)
             {
@@ -236,6 +340,7 @@ namespace FluxDesk
         {
             if (_images.Count == 0) return;
 
+            BackupOriginalWallpapers();
             var desktops = _vdService.GetAllDesktops();
             bool modified = false;
 

@@ -75,6 +75,7 @@ namespace FluxDesk
     {
         public const int WM_NCLBUTTONDOWN = 0xA1;
         public const int HTCAPTION = 0x2;
+        public const uint SPI_GETDESKWALLPAPER = 0x0073;
 
         public const int RPC_E_DISCONNECTED = unchecked((int)0x80010108);
         public const int RPC_E_SERVERFAULT = unchecked((int)0x80010105);
@@ -99,5 +100,8 @@ namespace FluxDesk
 
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, System.Text.StringBuilder pvParam, uint fWinIni);
     }
 }
