@@ -17,15 +17,21 @@ namespace FluxDesk
         private readonly WallpaperRotator _rotator;
         private readonly AppConfig _config;
         private readonly TrayIconManager _trayManager;
+        private readonly HotkeyManager _hotkeyManager;
 
         private WrapPanel _desktopsPanel;
         private TextBlock _txtFolder;
         private TextBlock _txtStatus;
+        private TextBlock _txtPrewarm;
         private TextBlock _txtTimer;
         private TextBlock _txtDesktopCount;
         private ComboBox _cmbInterval;
         private CheckBox _chkShuffle;
         private CheckBox _chkAutostart;
+        private CheckBox _chkRestoreOnExit;
+        private TextBox _txtCycleHotkey;
+        private TextBox _txtRefreshHotkey;
+        private TextBlock _txtHotkeyStatus;
         private Border _pnlWallpaperEngine;
         private TextBlock _txtWallpaperEngine;
         private DispatcherTimer _uiRefreshTimer;
@@ -35,12 +41,14 @@ namespace FluxDesk
             VirtualDesktopService vdService,
             WallpaperRotator rotator,
             AppConfig config,
-            TrayIconManager trayManager)
+            TrayIconManager trayManager,
+            HotkeyManager hotkeyManager)
         {
             _vdService = vdService;
             _rotator = rotator;
             _config = config;
             _trayManager = trayManager;
+            _hotkeyManager = hotkeyManager;
 
             InitializeComponent();
             HookEvents();
@@ -50,10 +58,10 @@ namespace FluxDesk
         private void InitializeComponent()
         {
             Title = "FluxDesk - Virtual Desktop Dynamic Wallpaper Engine";
-            Width = 1060;
-            Height = 720;
-            MinWidth = 900;
-            MinHeight = 600;
+            Width = 1080;
+            Height = 760;
+            MinWidth = 920;
+            MinHeight = 640;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -79,7 +87,8 @@ namespace FluxDesk
             Grid mainGrid = new Grid();
             mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(56) }); // Title Bar
             mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(85) }); // Stats Cards
-            mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(60) }); // Control Bar
+            mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(54) }); // Control Bar
+            mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(44) }); // Global Hotkeys Bar
             mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Desktop Cards Scroll
             mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // WE / Gesture Info Banner
 
@@ -98,7 +107,12 @@ namespace FluxDesk
             Grid.SetRow(toolBar, 2);
             mainGrid.Children.Add(toolBar);
 
-            // 4. DESKTOPS SCROLLVIEWER
+            // 4. GLOBAL HOTKEYS BAR
+            Border hotkeyBar = CreateHotkeyBar();
+            Grid.SetRow(hotkeyBar, 3);
+            mainGrid.Children.Add(hotkeyBar);
+
+            // 5. DESKTOPS SCROLLVIEWER
             ScrollViewer scrollViewer = new ScrollViewer
             {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -107,17 +121,17 @@ namespace FluxDesk
             };
             _desktopsPanel = new WrapPanel
             {
-                ItemWidth = 230,
+                ItemWidth = 236,
                 ItemHeight = 240,
                 Orientation = Orientation.Horizontal
             };
             scrollViewer.Content = _desktopsPanel;
-            Grid.SetRow(scrollViewer, 3);
+            Grid.SetRow(scrollViewer, 4);
             mainGrid.Children.Add(scrollViewer);
 
-            // 5. BOTTOM INFO BANNER
+            // 6. BOTTOM INFO BANNER
             UIElement bottomBanner = CreateBottomBanner();
-            Grid.SetRow(bottomBanner, 4);
+            Grid.SetRow(bottomBanner, 5);
             mainGrid.Children.Add(bottomBanner);
 
             rootBorder.Child = mainGrid;
@@ -275,9 +289,9 @@ namespace FluxDesk
             grid.Children.Add(CreateStatCard("📁 WALLPAPER SOURCE", _txtFolder, _txtStatus, 1));
 
             // Card 3: Preload Engine
-            TextBlock txtPreload = new TextBlock { Text = "DWM Pre-Rendered", FontSize = 13, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0, 240, 150)) };
-            TextBlock lblPreloadSub = new TextBlock { Text = "Zero Touchpad Blank Screen", FontSize = 11, Foreground = Brushes.Gray, Margin = new Thickness(0, 2, 0, 0) };
-            grid.Children.Add(CreateStatCard("⚡ SWITCH ENGINE", txtPreload, lblPreloadSub, 2));
+            _txtPrewarm = new TextBlock { Text = "Standby + ShellCache", FontSize = 13, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0, 240, 150)), TextTrimming = TextTrimming.CharacterEllipsis };
+            TextBlock lblPreloadSub = new TextBlock { Text = "All Desktops Pre-Warmed", FontSize = 11, Foreground = Brushes.Gray, Margin = new Thickness(0, 2, 0, 0) };
+            grid.Children.Add(CreateStatCard("⚡ SWITCH ENGINE", _txtPrewarm, lblPreloadSub, 2));
 
             // Card 4: Timer Countdown
             _txtTimer = new TextBlock { Text = "Next in: 10:00", FontSize = 13, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(240, 180, 50)) };
@@ -398,7 +412,7 @@ namespace FluxDesk
                 IsChecked = _config.StartWithWindows,
                 Foreground = Brushes.LightGray,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 10, 0),
+                Margin = new Thickness(0, 0, 14, 0),
                 FontSize = 12
             };
             _chkAutostart.Checked += (s, e) =>
@@ -412,6 +426,21 @@ namespace FluxDesk
                 ConfigManager.Save(_config);
             };
             left.Children.Add(_chkAutostart);
+
+            // Restore Originals CheckBox
+            _chkRestoreOnExit = new CheckBox
+            {
+                Content = "Restore on Exit",
+                IsChecked = _config.RestoreOriginalOnExit,
+                ToolTip = "Restore original desktop wallpapers when FluxDesk exits",
+                Foreground = Brushes.LightGray,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0),
+                FontSize = 12
+            };
+            _chkRestoreOnExit.Checked += (s, e) => _rotator.SetRestoreOriginalOnExit(true);
+            _chkRestoreOnExit.Unchecked += (s, e) => _rotator.SetRestoreOriginalOnExit(false);
+            left.Children.Add(_chkRestoreOnExit);
 
             bar.Children.Add(left);
 
@@ -449,6 +478,149 @@ namespace FluxDesk
             bar.Children.Add(right);
 
             return bar;
+        }
+
+        private Border CreateHotkeyBar()
+        {
+            Border bar = new Border
+            {
+                Margin = new Thickness(24, 2, 24, 2),
+                Padding = new Thickness(12, 6, 12, 6),
+                Background = new SolidColorBrush(Color.FromRgb(20, 25, 31)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(38, 44, 52)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8)
+            };
+
+            DockPanel dp = new DockPanel();
+
+            _txtHotkeyStatus = new TextBlock
+            {
+                Text = "Hotkeys: Ready",
+                Foreground = new SolidColorBrush(Color.FromRgb(140, 150, 165)),
+                FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(12, 0, 0, 0)
+            };
+            DockPanel.SetDock(_txtHotkeyStatus, Dock.Right);
+            dp.Children.Add(_txtHotkeyStatus);
+
+            StackPanel inputs = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            inputs.Children.Add(new TextBlock
+            {
+                Text = "Cycle Active:",
+                Foreground = Brushes.LightGray,
+                FontSize = 11.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            });
+
+            _txtCycleHotkey = new TextBox
+            {
+                Text = _config.CycleWallpaperHotkey ?? "",
+                Width = 140,
+                Height = 24,
+                Padding = new Thickness(6, 2, 6, 2),
+                Background = new SolidColorBrush(Color.FromRgb(14, 18, 23)),
+                Foreground = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(60, 68, 78)),
+                BorderThickness = new Thickness(1),
+                FontSize = 11.5,
+                ToolTip = "Global shortcut e.g. Ctrl+Alt+Right or F13 (leave blank to disable)",
+                Margin = new Thickness(0, 0, 14, 0)
+            };
+            inputs.Children.Add(_txtCycleHotkey);
+
+            inputs.Children.Add(new TextBlock
+            {
+                Text = "Refresh Folder:",
+                Foreground = Brushes.LightGray,
+                FontSize = 11.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            });
+
+            _txtRefreshHotkey = new TextBox
+            {
+                Text = _config.RefreshWallpapersHotkey ?? "",
+                Width = 140,
+                Height = 24,
+                Padding = new Thickness(6, 2, 6, 2),
+                Background = new SolidColorBrush(Color.FromRgb(14, 18, 23)),
+                Foreground = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(60, 68, 78)),
+                BorderThickness = new Thickness(1),
+                FontSize = 11.5,
+                ToolTip = "Global shortcut e.g. Ctrl+Alt+R (leave blank to disable)",
+                Margin = new Thickness(0, 0, 12, 0)
+            };
+            inputs.Children.Add(_txtRefreshHotkey);
+
+            Button btnApplyHotkeys = new Button
+            {
+                Content = "Apply Hotkeys",
+                Height = 24,
+                Padding = new Thickness(10, 0, 10, 0),
+                Background = new SolidColorBrush(Color.FromRgb(33, 38, 45)),
+                Foreground = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(60, 68, 78)),
+                BorderThickness = new Thickness(1),
+                FontSize = 11.5,
+                Cursor = Cursors.Hand
+            };
+            btnApplyHotkeys.Click += BtnApplyHotkeys_Click;
+            inputs.Children.Add(btnApplyHotkeys);
+
+            dp.Children.Add(inputs);
+            bar.Child = dp;
+            return bar;
+        }
+
+        private void BtnApplyHotkeys_Click(object sender, RoutedEventArgs e)
+        {
+            string cycle = (_txtCycleHotkey.Text ?? "").Trim();
+            string refresh = (_txtRefreshHotkey.Text ?? "").Trim();
+            string err = "";
+
+            if (_hotkeyManager != null && _hotkeyManager.ApplyHotkeys(cycle, refresh, out err))
+            {
+                _config.CycleWallpaperHotkey = cycle;
+                _config.RefreshWallpapersHotkey = refresh;
+                ConfigManager.Save(_config);
+                UpdateHotkeyStatus(true, "");
+            }
+            else if (_hotkeyManager != null)
+            {
+                UpdateHotkeyStatus(false, err);
+            }
+        }
+
+        private void UpdateHotkeyStatus(bool ok, string err)
+        {
+            if (_txtHotkeyStatus == null) return;
+            if (!ok)
+            {
+                _txtHotkeyStatus.Text = err;
+                _txtHotkeyStatus.Foreground = new SolidColorBrush(Color.FromRgb(255, 110, 110));
+                return;
+            }
+
+            if (_hotkeyManager != null && (_hotkeyManager.IsCycleRegistered || _hotkeyManager.IsRefreshRegistered))
+            {
+                _txtHotkeyStatus.Text = "Hotkeys Active";
+                _txtHotkeyStatus.Foreground = new SolidColorBrush(Color.FromRgb(0, 230, 150));
+            }
+            else
+            {
+                _txtHotkeyStatus.Text = "Hotkeys: Disabled";
+                _txtHotkeyStatus.Foreground = new SolidColorBrush(Color.FromRgb(140, 150, 165));
+            }
         }
 
         private UIElement CreateBottomBanner()
@@ -525,6 +697,11 @@ namespace FluxDesk
                 Dispatcher.Invoke(new Action(RefreshDesktops));
             };
 
+            _rotator.Prewarmer.OnPrewarmUpdated += () =>
+            {
+                Dispatcher.BeginInvoke(new Action(UpdatePrewarmCard));
+            };
+
             _rotator.OnTimerTick += (seconds) =>
             {
                 Dispatcher.Invoke(new Action(() =>
@@ -566,8 +743,18 @@ namespace FluxDesk
         {
             _txtFolder.Text = _rotator.CurrentFolder;
             _txtStatus.Text = _rotator.ImageCount + " Wallpapers Loaded";
+            UpdatePrewarmCard();
+            UpdateHotkeyStatus(true, "");
             RefreshDesktops();
             CheckWallpaperEngine();
+        }
+
+        private void UpdatePrewarmCard()
+        {
+            if (_txtPrewarm != null)
+            {
+                _txtPrewarm.Text = _rotator.Prewarmer.GetStatusSummary();
+            }
         }
 
         private void CheckWallpaperEngine()
@@ -639,6 +826,8 @@ namespace FluxDesk
             };
             header.Children.Add(title);
 
+            bool hasOverride = dt.Index < AppConfig.MaxOverrideSlots && _rotator.HasOverride(dt.Index);
+
             if (dt.IsActive)
             {
                 Border activePill = new Border
@@ -657,6 +846,26 @@ namespace FluxDesk
                     Foreground = new SolidColorBrush(Color.FromRgb(0, 230, 255))
                 };
                 header.Children.Add(activePill);
+            }
+
+            if (hasOverride)
+            {
+                Border pinPill = new Border
+                {
+                    Background = new SolidColorBrush(Color.FromArgb(50, 255, 175, 40)),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(5, 1, 5, 1),
+                    Margin = new Thickness(5, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                pinPill.Child = new TextBlock
+                {
+                    Text = "PINNED",
+                    FontSize = 9,
+                    FontWeight = FontWeights.ExtraBold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(255, 195, 60))
+                };
+                header.Children.Add(pinPill);
             }
             Grid.SetRow(header, 0);
             grid.Children.Add(header);
@@ -712,13 +921,18 @@ namespace FluxDesk
 
             // 4. Action Buttons
             Grid btnRow = new Grid();
+            bool supportsOverride = dt.Index >= 0 && dt.Index < AppConfig.MaxOverrideSlots;
             btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            if (supportsOverride)
+            {
+                btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            }
             btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             Button btnNext = new Button
             {
                 Content = "🎲 Next",
-                ToolTip = "Rotate just this desktop's wallpaper",
+                ToolTip = hasOverride ? "Desktop is pinned (unpin to rotate)" : "Rotate just this desktop's wallpaper",
                 Height = 26,
                 Margin = new Thickness(0, 2, 3, 0),
                 Background = new SolidColorBrush(Color.FromRgb(33, 38, 45)),
@@ -732,6 +946,48 @@ namespace FluxDesk
             btnNext.Click += (s, e) => _rotator.NextForDesktop(dtIndex);
             Grid.SetColumn(btnNext, 0);
             btnRow.Children.Add(btnNext);
+
+            if (supportsOverride)
+            {
+                Button btnPin = new Button
+                {
+                    Content = hasOverride ? "Unpin" : "Pin",
+                    ToolTip = hasOverride ? "Remove desktop wallpaper override" : "Pin a specific wallpaper image to this desktop slot",
+                    Height = 26,
+                    Margin = new Thickness(2, 2, 2, 0),
+                    Background = new SolidColorBrush(Color.FromRgb(33, 38, 45)),
+                    Foreground = hasOverride ? new SolidColorBrush(Color.FromRgb(255, 195, 60)) : Brushes.White,
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(60, 68, 78)),
+                    BorderThickness = new Thickness(1),
+                    FontSize = 11,
+                    Cursor = Cursors.Hand
+                };
+                btnPin.Click += (s, e) =>
+                {
+                    if (_rotator.HasOverride(dtIndex))
+                    {
+                        _rotator.SetDesktopOverride(dtIndex, "");
+                    }
+                    else
+                    {
+                        var dlg = new Microsoft.Win32.OpenFileDialog
+                        {
+                            Title = "Pin Wallpaper to Desktop " + (dtIndex + 1),
+                            Filter = "Image Files|*.jpg;*.jpeg;*.png;*.bmp;*.webp"
+                        };
+                        if (Directory.Exists(_config.WallpaperFolder))
+                        {
+                            dlg.InitialDirectory = _config.WallpaperFolder;
+                        }
+                        if (dlg.ShowDialog() == true)
+                        {
+                            _rotator.SetDesktopOverride(dtIndex, dlg.FileName);
+                        }
+                    }
+                };
+                Grid.SetColumn(btnPin, 1);
+                btnRow.Children.Add(btnPin);
+            }
 
             Button btnSwitch = new Button
             {
@@ -747,7 +1003,7 @@ namespace FluxDesk
                 Cursor = Cursors.Hand
             };
             btnSwitch.Click += (s, e) => _vdService.SwitchToDesktop(dtIndex);
-            Grid.SetColumn(btnSwitch, 1);
+            Grid.SetColumn(btnSwitch, supportsOverride ? 2 : 1);
             btnRow.Children.Add(btnSwitch);
 
             Grid.SetRow(btnRow, 3);

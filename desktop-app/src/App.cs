@@ -72,7 +72,7 @@ namespace FluxDesk
                         {
                             if (_mainWindow == null)
                             {
-                                _mainWindow = new MainWindow(_vdService, _rotator, _config, _trayManager);
+                                _mainWindow = new MainWindow(_vdService, _rotator, _config, _trayManager, _hotkeyManager);
                             }
                             _mainWindow.Show();
                             _mainWindow.WindowState = WindowState.Normal;
@@ -137,7 +137,7 @@ namespace FluxDesk
                 _hotkeyManager.ApplyHotkeys(_config.CycleWallpaperHotkey, _config.RefreshWallpapersHotkey, out hkError);
 
                 // 4. Create Main Window
-                _mainWindow = new MainWindow(_vdService, _rotator, _config, _trayManager);
+                _mainWindow = new MainWindow(_vdService, _rotator, _config, _trayManager, _hotkeyManager);
 
                 // 5. Check arguments
                 bool startMinimized = args != null && args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
