@@ -14,6 +14,7 @@ namespace FluxDesk
         private readonly List<string> _images = new List<string>();
         private readonly HashSet<string> _runtimeSetGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _seenDesktopGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _cycledWallpapers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Random _rand = new Random();
         private readonly DispatcherTimer _timer = new DispatcherTimer();
         private int _currentIndex = 0;
@@ -543,6 +544,94 @@ namespace FluxDesk
                 {
                     OnRotated();
                 }
+            }
+        }
+
+        public bool CycleActiveDesktopWallpaper()
+        {
+            var desktops = _vdService.GetAllDesktops();
+            if (desktops.Count == 0) return false;
+
+            int activeIndex = 0;
+            for (int i = 0; i < desktops.Count; i++)
+            {
+                if (desktops[i].IsActive)
+                {
+                    activeIndex = i;
+                    break;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(GetOverrideForIndex(activeIndex)))
+            {
+                return false;
+            }
+
+            var pool = GetEffectiveFolderPool();
+            if (pool.Count == 0) return false;
+
+            // Reserve wallpapers currently displayed on other desktops and already cycled entries
+            var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < desktops.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(desktops[i].WallpaperPath))
+                {
+                    excluded.Add(desktops[i].WallpaperPath);
+                }
+            }
+            foreach (string cycled in _cycledWallpapers)
+            {
+                excluded.Add(cycled);
+            }
+
+            var candidates = pool.Where(p => !excluded.Contains(p)).ToList();
+            if (candidates.Count == 0)
+            {
+                // Start a fresh cycle round, reserving only wallpapers currently shown on desktops
+                _cycledWallpapers.Clear();
+                excluded.Clear();
+                for (int i = 0; i < desktops.Count; i++)
+                {
+                    if (!string.IsNullOrEmpty(desktops[i].WallpaperPath))
+                    {
+                        excluded.Add(desktops[i].WallpaperPath);
+                    }
+                }
+                candidates = pool.Where(p => !excluded.Contains(p)).ToList();
+                if (candidates.Count == 0)
+                {
+                    candidates = pool;
+                }
+            }
+
+            string chosen = candidates[_rand.Next(candidates.Count)];
+            string guidKey = desktops[activeIndex].Id.ToString("D");
+            _seenDesktopGuids.Add(guidKey);
+
+            if (_vdService.SetDesktopWallpaper(activeIndex, chosen))
+            {
+                _runtimeSetGuids.Add(guidKey);
+                _cycledWallpapers.Add(chosen);
+                PrewarmAllDesktops();
+                if (OnRotated != null)
+                {
+                    OnRotated();
+                }
+                return true;
+            }
+
+            return false;
+        }
+
+        public void RefreshFolderAndReassign()
+        {
+            _cycledWallpapers.Clear();
+            ScanImages();
+            EnsureAllDesktopsAssigned();
+            PrewarmAllDesktops();
+            if (OnRotated != null)
+            {
+                OnRotated();
             }
         }
     }

@@ -13,8 +13,14 @@ namespace FluxDesk
         private TrayIconManager _trayManager;
         private VirtualDesktopService _vdService;
         private WallpaperRotator _rotator;
+        private HotkeyManager _hotkeyManager;
         private AppConfig _config;
         private MainWindow _mainWindow;
+
+        public HotkeyManager Hotkeys
+        {
+            get { return _hotkeyManager; }
+        }
 
         public App()
         {
@@ -111,6 +117,25 @@ namespace FluxDesk
                 _rotator.RotateAll();
                 _rotator.Start();
 
+                // 3b. Initialize global hotkeys
+                _hotkeyManager = new HotkeyManager();
+                _hotkeyManager.OnCycleTriggered += () =>
+                {
+                    if (_rotator != null)
+                    {
+                        _rotator.CycleActiveDesktopWallpaper();
+                    }
+                };
+                _hotkeyManager.OnRefreshTriggered += () =>
+                {
+                    if (_rotator != null)
+                    {
+                        _rotator.RefreshFolderAndReassign();
+                    }
+                };
+                string hkError;
+                _hotkeyManager.ApplyHotkeys(_config.CycleWallpaperHotkey, _config.RefreshWallpapersHotkey, out hkError);
+
                 // 4. Create Main Window
                 _mainWindow = new MainWindow(_vdService, _rotator, _config, _trayManager);
 
@@ -138,6 +163,10 @@ namespace FluxDesk
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (_hotkeyManager != null)
+            {
+                _hotkeyManager.Dispose();
+            }
             if (_rotator != null)
             {
                 _rotator.Stop();

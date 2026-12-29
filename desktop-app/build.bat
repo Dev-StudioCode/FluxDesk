@@ -22,6 +22,7 @@ set WPF_DIR="C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF"
   src\VirtualDesktopService.cs ^
   src\ConfigManager.cs ^
   src\ThumbnailPrewarmer.cs ^
+  src\HotkeyManager.cs ^
   src\WallpaperRotator.cs ^
   src\WallpaperEngineGuard.cs ^
   src\TrayIconManager.cs ^

@@ -17,6 +17,8 @@ namespace FluxDesk
         public string BaselineWallpaper { get; set; }
         public Dictionary<string, string> OriginalDesktopWallpapers { get; set; }
         public string[] DesktopOverrides { get; set; }
+        public string CycleWallpaperHotkey { get; set; }
+        public string RefreshWallpapersHotkey { get; set; }
 
         public const int MaxOverrideSlots = 4;
 
@@ -31,6 +33,8 @@ namespace FluxDesk
             BaselineWallpaper = "";
             OriginalDesktopWallpapers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             DesktopOverrides = new string[] { "", "", "", "" };
+            CycleWallpaperHotkey = "";
+            RefreshWallpapersHotkey = "";
         }
     }
 
@@ -68,6 +72,14 @@ namespace FluxDesk
             if (config.BaselineWallpaper == null)
             {
                 config.BaselineWallpaper = "";
+            }
+            if (config.CycleWallpaperHotkey == null)
+            {
+                config.CycleWallpaperHotkey = "";
+            }
+            if (config.RefreshWallpapersHotkey == null)
+            {
+                config.RefreshWallpapersHotkey = "";
             }
 
             if (config.OriginalDesktopWallpapers == null)
