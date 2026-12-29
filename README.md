@@ -37,7 +37,7 @@ Under Windows 11, the **Desktop Window Manager (DWM)** performs real-time intera
 
 This repository provides two distinct, production-ready implementations tailored to different deployment needs:
 
-1. **[`/desktop-app`](desktop-app/)**: Standalone, zero-dependency C# / WPF desktop application featuring an interactive Fluent dark dashboard, real-time desktop preview cards, system tray integration, and an automatic slideshow engine.
+1. **[`/desktop-app`](desktop-app/)**: Standalone, zero-dependency C# / WPF desktop application featuring an interactive Fluent dark dashboard, real-time desktop preview cards, per-desktop pinning overrides, startup backup/exit restore, global hotkeys, and background all-desktop prewarming.
 2. **[`/windhawk-mod`](windhawk-mod/)**: Isolated native C++20 Tool Mod (`windhawk.exe`) via [Windhawk](https://windhawk.net/) with zero Explorer function hooks, resilient `TaskbarCreated` COM recovery, and native DWM wallpaper preloading.
 
 ---
@@ -50,7 +50,7 @@ FluxDesk/
 ├── desktop-app/              # Standalone C# .NET Desktop Application
 │   ├── src/                  # WPF UI, Win32 COM Interop, Slideshow Engine, Config Manager
 │   ├── build.bat             # 1-second standalone build script using native csc.exe
-│   ├── FluxDesk.exe          # Pre-compiled standalone binary (47 KB, zero dependencies)
+│   ├── FluxDesk.exe          # Pre-compiled standalone binary (zero dependencies)
 │   ├── README.md             # Desktop app technical documentation
 │   └── LICENSE               # MIT License
 │

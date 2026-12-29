@@ -29,10 +29,13 @@ It continuously coordinates with Windows Desktop Window Manager (DWM) through in
 
 ## Key Features
 
-- **Per-Desktop Preloading**: Each virtual desktop is allocated a unique wallpaper from your selected folder and preloaded into DWM.
-- **Dynamic Slideshow**: Automatically rotates wallpapers at user-defined intervals (1, 5, 10, 15, 30, or 60 minutes, or manual mode).
-- **Duplicate Prevention**: Shuffles image selection so no two adjacent virtual desktops show identical backgrounds simultaneously.
-- **Fluent Dark Dashboard**: Displays live desktop thumbnail preview cards, the active desktop status badge, and individual re-roll buttons.
+- **Per-Desktop Preloading & All-Desktop Prewarm**: Each virtual desktop is allocated a unique wallpaper from your selected folder, preloaded into DWM, and pre-warmed across all virtual desktops in closest-first order (`IThumbnailCache` shell cache + low-priority OS standby cache).
+- **Resilient COM Lifetime & Recovery**: Releases Shell COM proxies deterministically and automatically reconnects when `explorer.exe` restarts or RPC connections disconnect.
+- **Original Wallpaper Backup & Exit Restore**: Snapshots pre-existing virtual desktop wallpapers on startup (and baseline fallback) and restores them cleanly on exit when enabled.
+- **Per-Desktop Overrides (Slots 1-4)**: Pin dedicated images to Desktops 1-4 from each desktop card while excluding pinned images from the rotating pool and reverting Windows-cloned overrides on newly created desktops.
+- **Global Hotkeys**: Register system-wide keyboard shortcuts (`Cycle Active` with rotation deduplication and `Refresh Folder` rescan) with conflict and modifier validation.
+- **Dynamic Slideshow**: Automatically rotates unpinned desktops at user-defined intervals (1, 5, 10, 15, 30, or 60 minutes, or manual mode).
+- **Fluent Dark Dashboard**: Displays live desktop thumbnail preview cards, `ACTIVE` / `PINNED` badges, prewarm engine status, hotkey controls, and individual re-roll/pin/switch actions.
 - **System Tray Integration**: Operates unobtrusively in the background with context menu actions to rotate, toggle shuffle, or pause rotation.
 - **Instant Compilation**: Built-in batch script compiles the complete application in under two seconds using Windows' native `csc.exe` compiler.
 
@@ -42,14 +45,16 @@ It continuously coordinates with Windows Desktop Window Manager (DWM) through in
 
 The application is structured into modular service components:
 
-- **`src/NativeMethods.cs`**: Declares internal Windows 11 Shell COM interfaces (`IVirtualDesktopManagerInternal`, `IVirtualDesktop`, `IServiceProvider10`) and Win32 P/Invoke signatures.
-- **`src/VirtualDesktopService.cs`**: Handles desktop enumeration, current desktop tracking, and programmatic wallpaper assignment.
-- **`src/WallpaperRotator.cs`**: Manages wallpaper indexing, duplicate-free random selection, and countdown timer dispatch.
-- **`src/ConfigManager.cs`**: Handles application settings persistence (`%APPDATA%\FluxDesk\config.json`) and Windows Run autostart registry integration.
+- **`src/NativeMethods.cs`**: Declares internal Windows 11 Shell COM interfaces (`IVirtualDesktopManagerInternal`, `IVirtualDesktop`, `IServiceProvider10`), Win32 P/Invoke signatures, and COM disconnect detection helpers.
+- **`src/VirtualDesktopService.cs`**: Handles deterministic COM cleanup (`IDisposable`), disconnect recovery, desktop enumeration, and programmatic wallpaper assignment.
+- **`src/ThumbnailPrewarmer.cs`**: Dedicated below-normal STA worker that warms Shell `IThumbnailCache` thumbnails, `TranscodedWallpaperCache` entries, and low-I/O OS standby pages across all virtual desktops in closest-first order.
+- **`src/HotkeyManager.cs`**: Hidden `NativeWindow` global hotkey sink supporting `Cycle Active` and `Refresh Folder` shortcuts with modifier enforcement and locale-aware key parsing.
+- **`src/WallpaperRotator.cs`**: Manages wallpaper indexing, backup/restore snapshots, per-desktop overrides, cycled-wallpaper deduplication, and countdown timer dispatch.
+- **`src/ConfigManager.cs`**: Handles application settings persistence (`%APPDATA%\FluxDesk\config.json`), override normalization, backup state, and Windows Run autostart registry integration.
 - **`src/WallpaperEngineGuard.cs`**: Detects running Wallpaper Engine processes and provides collision prevention guidance.
 - **`src/TrayIconManager.cs`**: Manages the system tray icon, custom GDI+ icon rendering, and context menu events.
-- **`src/MainWindow.cs`**: Fluent dark mode WPF interface displaying live desktop cards and controls.
-- **`src/App.cs`**: Application entry point with single-instance mutex enforcement and lifecycle management.
+- **`src/MainWindow.cs`**: Fluent dark mode WPF interface displaying live desktop cards, override pinning, restore-on-exit toggle, hotkey controls, and prewarm metrics.
+- **`src/App.cs`**: Application entry point with single-instance mutex enforcement, global hotkey wiring, startup backup, and clean exit restore.
 
 ---
 
