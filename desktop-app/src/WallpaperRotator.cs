@@ -6,10 +6,11 @@ using System.Windows.Threading;
 
 namespace FluxDesk
 {
-    public class WallpaperRotator
+    public class WallpaperRotator : IDisposable
     {
         private readonly VirtualDesktopService _vdService;
         private readonly AppConfig _config;
+        private readonly ThumbnailPrewarmer _prewarmer = new ThumbnailPrewarmer();
         private readonly List<string> _images = new List<string>();
         private readonly HashSet<string> _runtimeSetGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _seenDesktopGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -46,6 +47,23 @@ namespace FluxDesk
         public int SecondsRemaining
         {
             get { return _secondsRemaining; }
+        }
+
+        public ThumbnailPrewarmer Prewarmer
+        {
+            get { return _prewarmer; }
+        }
+
+        public void PrewarmAllDesktops()
+        {
+            var desktops = _vdService.GetAllDesktops();
+            _prewarmer.Enqueue(desktops);
+        }
+
+        public void Dispose()
+        {
+            Stop();
+            _prewarmer.Dispose();
         }
 
         public void ScanImages()
@@ -292,6 +310,7 @@ namespace FluxDesk
                     {
                         _runtimeSetGuids.Add(desktops[desktopIndex].Id.ToString("D"));
                     }
+                    PrewarmAllDesktops();
                 }
                 else
                 {
@@ -388,6 +407,8 @@ namespace FluxDesk
                 }
             }
 
+            PrewarmAllDesktops();
+
             if (OnRotated != null)
             {
                 OnRotated();
@@ -407,6 +428,7 @@ namespace FluxDesk
                     _runtimeSetGuids.Add(desktops[desktopIndex].Id.ToString("D"));
                 }
                 _seenDesktopGuids.Add(desktops[desktopIndex].Id.ToString("D"));
+                PrewarmAllDesktops();
                 if (OnRotated != null)
                 {
                     OnRotated();
@@ -441,6 +463,8 @@ namespace FluxDesk
             {
                 _runtimeSetGuids.Add(desktops[desktopIndex].Id.ToString("D"));
             }
+
+            PrewarmAllDesktops();
 
             if (OnRotated != null)
             {
@@ -512,9 +536,13 @@ namespace FluxDesk
                 _seenDesktopGuids.Add(guidKey);
             }
 
-            if (modified && OnRotated != null)
+            if (modified)
             {
-                OnRotated();
+                PrewarmAllDesktops();
+                if (OnRotated != null)
+                {
+                    OnRotated();
+                }
             }
         }
     }

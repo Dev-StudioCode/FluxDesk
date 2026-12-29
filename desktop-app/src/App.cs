@@ -142,6 +142,7 @@ namespace FluxDesk
             {
                 _rotator.Stop();
                 _rotator.RestoreOriginalWallpapersOnExit();
+                _rotator.Dispose();
             }
             if (_trayManager != null)
             {
