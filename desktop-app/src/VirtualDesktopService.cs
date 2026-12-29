@@ -23,206 +23,252 @@ namespace FluxDesk
         }
     }
 
-    public class VirtualDesktopService
+    public class VirtualDesktopService : IDisposable
     {
+        private IServiceProvider10 _shell;
         private IVirtualDesktopManagerInternal _manager;
         private readonly object _lock = new object();
+        private bool _disposed;
 
         public VirtualDesktopService()
         {
             Initialize();
         }
 
+        private static void SafeReleaseCom(object comObj)
+        {
+            if (comObj != null && Marshal.IsComObject(comObj))
+            {
+                try { Marshal.ReleaseComObject(comObj); } catch { }
+            }
+        }
+
+        private void ResetConnection()
+        {
+            SafeReleaseCom(_manager);
+            _manager = null;
+            SafeReleaseCom(_shell);
+            _shell = null;
+        }
+
         private void Initialize()
         {
+            ResetConnection();
             try
             {
                 Type shellType = Type.GetTypeFromCLSID(Guids.CLSID_ImmersiveShell);
-                IServiceProvider10 shell = (IServiceProvider10)Activator.CreateInstance(shellType);
+                _shell = (IServiceProvider10)Activator.CreateInstance(shellType);
                 Guid managerGuid = typeof(IVirtualDesktopManagerInternal).GUID;
                 Guid clsidVirtualDesktop = Guids.CLSID_VirtualDesktopManagerInternal;
-                _manager = (IVirtualDesktopManagerInternal)shell.QueryService(ref clsidVirtualDesktop, ref managerGuid);
+                _manager = (IVirtualDesktopManagerInternal)_shell.QueryService(ref clsidVirtualDesktop, ref managerGuid);
             }
             catch (Exception ex)
             {
+                ResetConnection();
                 Console.WriteLine("Error initializing VirtualDesktopService: " + ex.Message);
+            }
+        }
+
+        private T WithManager<T>(Func<IVirtualDesktopManagerInternal, T> action, T fallback)
+        {
+            lock (_lock)
+            {
+                if (_disposed) return fallback;
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    try
+                    {
+                        if (_manager == null) Initialize();
+                        if (_manager == null) return fallback;
+                        return action(_manager);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (attempt == 0 && Win32.IsDisconnectedComException(ex))
+                        {
+                            Initialize();
+                            continue;
+                        }
+                        if (Win32.IsDisconnectedComException(ex))
+                        {
+                            ResetConnection();
+                        }
+                        Console.WriteLine("VirtualDesktopService COM error: " + ex.Message);
+                        return fallback;
+                    }
+                }
+                return fallback;
             }
         }
 
         public int GetDesktopCount()
         {
-            lock (_lock)
+            return WithManager(mgr => mgr.GetCount(), 0);
+        }
+
+        private Guid GetCurrentDesktopIdCore(IVirtualDesktopManagerInternal mgr)
+        {
+            IVirtualDesktop current = null;
+            try
             {
-                try
-                {
-                    if (_manager == null) Initialize();
-                    return _manager != null ? _manager.GetCount() : 0;
-                }
-                catch
-                {
-                    Initialize();
-                    return _manager != null ? _manager.GetCount() : 0;
-                }
+                current = mgr.GetCurrentDesktop();
+                return current != null ? current.GetId() : Guid.Empty;
+            }
+            finally
+            {
+                SafeReleaseCom(current);
             }
         }
 
         public Guid GetCurrentDesktopId()
         {
-            lock (_lock)
-            {
-                try
-                {
-                    if (_manager == null) Initialize();
-                    if (_manager == null) return Guid.Empty;
-                    IVirtualDesktop current = _manager.GetCurrentDesktop();
-                    return current != null ? current.GetId() : Guid.Empty;
-                }
-                catch
-                {
-                    return Guid.Empty;
-                }
-            }
+            return WithManager(mgr => GetCurrentDesktopIdCore(mgr), Guid.Empty);
         }
 
         public List<VirtualDesktopInfo> GetAllDesktops()
         {
-            lock (_lock)
+            return WithManager(mgr =>
             {
                 var list = new List<VirtualDesktopInfo>();
+                int count = mgr.GetCount();
+                Guid currentId = GetCurrentDesktopIdCore(mgr);
+
+                IObjectArray array = null;
                 try
                 {
-                    if (_manager == null) Initialize();
-                    if (_manager == null) return list;
-
-                    int count = _manager.GetCount();
-                    Guid currentId = GetCurrentDesktopId();
-
-                    IObjectArray array;
-                    _manager.GetDesktops(out array);
+                    mgr.GetDesktops(out array);
                     if (array == null) return list;
 
                     Guid vdGuid = typeof(IVirtualDesktop).GUID;
                     for (int i = 0; i < count; i++)
                     {
-                        object obj;
-                        array.GetAt(i, ref vdGuid, out obj);
-                        IVirtualDesktop vd = obj as IVirtualDesktop;
-                        if (vd != null)
+                        object obj = null;
+                        try
                         {
-                            Guid id = vd.GetId();
-                            string name = vd.GetName();
-                            string wp = vd.GetWallpaperPath();
-
-                            list.Add(new VirtualDesktopInfo
+                            array.GetAt(i, ref vdGuid, out obj);
+                            IVirtualDesktop vd = obj as IVirtualDesktop;
+                            if (vd != null)
                             {
-                                Index = i,
-                                Id = id,
-                                Name = name,
-                                WallpaperPath = wp,
-                                IsActive = (id == currentId)
-                            });
+                                Guid id = vd.GetId();
+                                string name = vd.GetName();
+                                string wp = vd.GetWallpaperPath();
+
+                                list.Add(new VirtualDesktopInfo
+                                {
+                                    Index = i,
+                                    Id = id,
+                                    Name = name,
+                                    WallpaperPath = wp,
+                                    IsActive = (id == currentId)
+                                });
+                            }
+                        }
+                        finally
+                        {
+                            SafeReleaseCom(obj);
                         }
                     }
-                    Marshal.ReleaseComObject(array);
                 }
-                catch (Exception ex)
+                finally
                 {
-                    Console.WriteLine("GetAllDesktops error: " + ex.Message);
+                    SafeReleaseCom(array);
                 }
                 return list;
-            }
+            }, new List<VirtualDesktopInfo>());
         }
 
         public bool SetDesktopWallpaper(int index, string wallpaperPath)
         {
-            lock (_lock)
+            return WithManager(mgr =>
             {
+                int count = mgr.GetCount();
+                if (index < 0 || index >= count) return false;
+
+                IObjectArray array = null;
+                object obj = null;
                 try
                 {
-                    if (_manager == null) Initialize();
-                    if (_manager == null) return false;
-
-                    int count = _manager.GetCount();
-                    if (index < 0 || index >= count) return false;
-
-                    IObjectArray array;
-                    _manager.GetDesktops(out array);
+                    mgr.GetDesktops(out array);
                     if (array == null) return false;
 
                     Guid vdGuid = typeof(IVirtualDesktop).GUID;
-                    object obj;
                     array.GetAt(index, ref vdGuid, out obj);
                     IVirtualDesktop vd = obj as IVirtualDesktop;
                     if (vd != null)
                     {
-                        _manager.SetDesktopWallpaper(vd, wallpaperPath);
-                    }
-                    Marshal.ReleaseComObject(array);
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine("SetDesktopWallpaper error for index " + index + ": " + ex.Message);
-                    return false;
-                }
-            }
-        }
-
-        public bool SetDesktopWallpaperByGuid(Guid desktopId, string wallpaperPath)
-        {
-            lock (_lock)
-            {
-                try
-                {
-                    if (_manager == null) Initialize();
-                    if (_manager == null) return false;
-
-                    IVirtualDesktop vd = _manager.FindDesktop(ref desktopId);
-                    if (vd != null)
-                    {
-                        _manager.SetDesktopWallpaper(vd, wallpaperPath);
+                        mgr.SetDesktopWallpaper(vd, wallpaperPath);
                         return true;
                     }
                     return false;
                 }
-                catch (Exception ex)
+                finally
                 {
-                    Console.WriteLine("SetDesktopWallpaperByGuid error: " + ex.Message);
+                    SafeReleaseCom(obj);
+                    SafeReleaseCom(array);
+                }
+            }, false);
+        }
+
+        public bool SetDesktopWallpaperByGuid(Guid desktopId, string wallpaperPath)
+        {
+            return WithManager(mgr =>
+            {
+                IVirtualDesktop vd = null;
+                try
+                {
+                    vd = mgr.FindDesktop(ref desktopId);
+                    if (vd != null)
+                    {
+                        mgr.SetDesktopWallpaper(vd, wallpaperPath);
+                        return true;
+                    }
                     return false;
                 }
-            }
+                finally
+                {
+                    SafeReleaseCom(vd);
+                }
+            }, false);
         }
 
         public void SwitchToDesktop(int index)
         {
-            lock (_lock)
+            WithManager(mgr =>
             {
+                int count = mgr.GetCount();
+                if (index < 0 || index >= count) return false;
+
+                IObjectArray array = null;
+                object obj = null;
                 try
                 {
-                    if (_manager == null) Initialize();
-                    if (_manager == null) return;
-
-                    int count = _manager.GetCount();
-                    if (index < 0 || index >= count) return;
-
-                    IObjectArray array;
-                    _manager.GetDesktops(out array);
-                    if (array == null) return;
+                    mgr.GetDesktops(out array);
+                    if (array == null) return false;
 
                     Guid vdGuid = typeof(IVirtualDesktop).GUID;
-                    object obj;
                     array.GetAt(index, ref vdGuid, out obj);
                     IVirtualDesktop vd = obj as IVirtualDesktop;
                     if (vd != null)
                     {
-                        _manager.SwitchDesktopWithAnimation(vd);
+                        mgr.SwitchDesktopWithAnimation(vd);
                     }
-                    Marshal.ReleaseComObject(array);
+                    return true;
                 }
-                catch (Exception ex)
+                finally
                 {
-                    Console.WriteLine("SwitchToDesktop error: " + ex.Message);
+                    SafeReleaseCom(obj);
+                    SafeReleaseCom(array);
                 }
+            }, false);
+        }
+
+        public void Dispose()
+        {
+            lock (_lock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                ResetConnection();
             }
         }
     }

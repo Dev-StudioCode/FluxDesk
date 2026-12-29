@@ -9,6 +9,7 @@ namespace FluxDesk
     public class App : Application
     {
         private static Mutex _mutex;
+        private static bool _mutexOwned;
         private TrayIconManager _trayManager;
         private VirtualDesktopService _vdService;
         private WallpaperRotator _rotator;
@@ -27,9 +28,12 @@ namespace FluxDesk
             {
                 bool createdNew;
                 _mutex = new Mutex(true, "FluxDesk_SingleInstance_Mutex", out createdNew);
+                _mutexOwned = createdNew;
 
                 if (!createdNew)
                 {
+                    _mutex.Dispose();
+                    _mutex = null;
                     MessageBox.Show("FluxDesk is already running in your system tray.", "FluxDesk", MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
@@ -133,14 +137,27 @@ namespace FluxDesk
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (_rotator != null)
+            {
+                _rotator.Stop();
+            }
             if (_trayManager != null)
             {
                 _trayManager.Dispose();
             }
+            if (_vdService != null)
+            {
+                _vdService.Dispose();
+            }
             if (_mutex != null)
             {
-                _mutex.ReleaseMutex();
+                if (_mutexOwned)
+                {
+                    try { _mutex.ReleaseMutex(); } catch { }
+                    _mutexOwned = false;
+                }
                 _mutex.Dispose();
+                _mutex = null;
             }
             base.OnExit(e);
         }

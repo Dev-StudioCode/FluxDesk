@@ -76,6 +76,24 @@ namespace FluxDesk
         public const int WM_NCLBUTTONDOWN = 0xA1;
         public const int HTCAPTION = 0x2;
 
+        public const int RPC_E_DISCONNECTED = unchecked((int)0x80010108);
+        public const int RPC_E_SERVERFAULT = unchecked((int)0x80010105);
+        public const int RPC_E_CALL_FAILED = unchecked((int)0x800706BE);
+        public const int RPC_S_SERVER_UNAVAILABLE = unchecked((int)0x800706BA);
+        public const int CO_E_OBJNOTCONNECTED = unchecked((int)0x800401FD);
+
+        public static bool IsDisconnectedComException(Exception ex)
+        {
+            var comEx = ex as COMException;
+            if (comEx == null) return false;
+            int hr = comEx.ErrorCode;
+            return hr == RPC_E_DISCONNECTED ||
+                   hr == RPC_E_SERVERFAULT ||
+                   hr == RPC_E_CALL_FAILED ||
+                   hr == RPC_S_SERVER_UNAVAILABLE ||
+                   hr == CO_E_OBJNOTCONNECTED;
+        }
+
         [DllImport("user32.dll")]
         public static extern bool ReleaseCapture();
 
