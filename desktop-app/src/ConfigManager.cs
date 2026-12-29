@@ -16,6 +16,9 @@ namespace FluxDesk
         public bool RestoreOriginalOnExit { get; set; }
         public string BaselineWallpaper { get; set; }
         public Dictionary<string, string> OriginalDesktopWallpapers { get; set; }
+        public string[] DesktopOverrides { get; set; }
+
+        public const int MaxOverrideSlots = 4;
 
         public AppConfig()
         {
@@ -27,6 +30,7 @@ namespace FluxDesk
             WallpaperFolder = "";
             BaselineWallpaper = "";
             OriginalDesktopWallpapers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            DesktopOverrides = new string[] { "", "", "", "" };
         }
     }
 
@@ -74,6 +78,8 @@ namespace FluxDesk
             {
                 config.OriginalDesktopWallpapers = new Dictionary<string, string>(config.OriginalDesktopWallpapers, StringComparer.OrdinalIgnoreCase);
             }
+
+            NormalizeDesktopOverrides(config);
 
             if (string.IsNullOrEmpty(config.WallpaperFolder) || !Directory.Exists(config.WallpaperFolder))
             {
@@ -157,6 +163,53 @@ namespace FluxDesk
             }
 
             return Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        }
+
+        private static readonly string[] ValidImageExtensions = new string[]
+        {
+            ".jpg", ".jpeg", ".png", ".bmp", ".webp"
+        };
+
+        public static string NormalizeWallpaperPath(string rawPath)
+        {
+            if (string.IsNullOrEmpty(rawPath)) return "";
+
+            string trimmed = rawPath.Trim().Trim('"').Trim();
+            if (string.IsNullOrEmpty(trimmed)) return "";
+
+            try
+            {
+                string expanded = Environment.ExpandEnvironmentVariables(trimmed);
+                string full = Path.GetFullPath(expanded);
+                string ext = Path.GetExtension(full);
+                if (string.IsNullOrEmpty(ext)) return "";
+
+                for (int i = 0; i < ValidImageExtensions.Length; i++)
+                {
+                    if (string.Equals(ext, ValidImageExtensions[i], StringComparison.OrdinalIgnoreCase))
+                    {
+                        return full;
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        public static void NormalizeDesktopOverrides(AppConfig config)
+        {
+            if (config == null) return;
+
+            string[] normalized = new string[AppConfig.MaxOverrideSlots];
+            for (int i = 0; i < AppConfig.MaxOverrideSlots; i++)
+            {
+                string raw = (config.DesktopOverrides != null && i < config.DesktopOverrides.Length)
+                    ? config.DesktopOverrides[i]
+                    : "";
+                string clean = NormalizeWallpaperPath(raw);
+                normalized[i] = (!string.IsNullOrEmpty(clean) && File.Exists(clean)) ? clean : "";
+            }
+            config.DesktopOverrides = normalized;
         }
 
         private static bool HasImages(string folder)

@@ -12,6 +12,7 @@ namespace FluxDesk
         private readonly AppConfig _config;
         private readonly List<string> _images = new List<string>();
         private readonly HashSet<string> _runtimeSetGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _seenDesktopGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Random _rand = new Random();
         private readonly DispatcherTimer _timer = new DispatcherTimer();
         private int _currentIndex = 0;
@@ -250,46 +251,138 @@ namespace FluxDesk
             }
         }
 
+        public string GetOverrideForIndex(int desktopIndex)
+        {
+            if (_config.DesktopOverrides == null || desktopIndex < 0 || desktopIndex >= _config.DesktopOverrides.Length)
+            {
+                return null;
+            }
+            string clean = ConfigManager.NormalizeWallpaperPath(_config.DesktopOverrides[desktopIndex]);
+            if (!string.IsNullOrEmpty(clean) && File.Exists(clean))
+            {
+                return clean;
+            }
+            return null;
+        }
+
+        public bool HasOverride(int desktopIndex)
+        {
+            return GetOverrideForIndex(desktopIndex) != null;
+        }
+
+        public void SetDesktopOverride(int desktopIndex, string filePath)
+        {
+            if (desktopIndex < 0 || desktopIndex >= AppConfig.MaxOverrideSlots) return;
+            if (_config.DesktopOverrides == null || _config.DesktopOverrides.Length != AppConfig.MaxOverrideSlots)
+            {
+                ConfigManager.NormalizeDesktopOverrides(_config);
+            }
+
+            string clean = ConfigManager.NormalizeWallpaperPath(filePath);
+            _config.DesktopOverrides[desktopIndex] = (!string.IsNullOrEmpty(clean) && File.Exists(clean)) ? clean : "";
+            ConfigManager.Save(_config);
+
+            var desktops = _vdService.GetAllDesktops();
+            if (desktopIndex < desktops.Count)
+            {
+                _seenDesktopGuids.Add(desktops[desktopIndex].Id.ToString("D"));
+                if (!string.IsNullOrEmpty(_config.DesktopOverrides[desktopIndex]))
+                {
+                    if (_vdService.SetDesktopWallpaper(desktopIndex, _config.DesktopOverrides[desktopIndex]))
+                    {
+                        _runtimeSetGuids.Add(desktops[desktopIndex].Id.ToString("D"));
+                    }
+                }
+                else
+                {
+                    NextForDesktop(desktopIndex);
+                    return;
+                }
+            }
+
+            if (OnRotated != null)
+            {
+                OnRotated();
+            }
+        }
+
+        private HashSet<string> BuildOverrideSet()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < AppConfig.MaxOverrideSlots; i++)
+            {
+                string ov = GetOverrideForIndex(i);
+                if (!string.IsNullOrEmpty(ov))
+                {
+                    set.Add(ov);
+                }
+            }
+            return set;
+        }
+
+        private List<string> GetEffectiveFolderPool()
+        {
+            var overrideSet = BuildOverrideSet();
+            if (overrideSet.Count == 0)
+            {
+                return _images;
+            }
+
+            var pool = _images.Where(p => !overrideSet.Contains(p)).ToList();
+            return pool.Count > 0 ? pool : _images;
+        }
+
         public void RotateAll()
         {
-            if (_images.Count == 0) return;
-
-            int desktopCount = _vdService.GetDesktopCount();
+            var desktops = _vdService.GetAllDesktops();
+            int desktopCount = desktops.Count;
             if (desktopCount == 0) return;
 
-            // Pick distinct images for all virtual desktops
-            List<string> selectedImages = new List<string>();
+            var pool = GetEffectiveFolderPool();
+            List<string> selectedImages = new List<string>(desktopCount);
 
             for (int i = 0; i < desktopCount; i++)
             {
+                string ov = GetOverrideForIndex(i);
+                if (!string.IsNullOrEmpty(ov))
+                {
+                    selectedImages.Add(ov);
+                    continue;
+                }
+
+                if (pool.Count == 0)
+                {
+                    selectedImages.Add(null);
+                    continue;
+                }
+
+                string img = pool[_currentIndex % pool.Count];
+                int attempts = 0;
+                while (selectedImages.Contains(img) && attempts < pool.Count)
+                {
+                    _currentIndex++;
+                    img = pool[_currentIndex % pool.Count];
+                    attempts++;
+                }
+
+                selectedImages.Add(img);
+                _currentIndex++;
                 if (_currentIndex >= _images.Count)
                 {
                     _currentIndex = 0;
                     if (_config.Shuffle && _images.Count > 1)
                     {
                         ShuffleList(_images);
+                        pool = GetEffectiveFolderPool();
                     }
                 }
-
-                string img = _images[_currentIndex % _images.Count];
-                // Ensure distinct if possible
-                int attempts = 0;
-                while (selectedImages.Contains(img) && attempts < _images.Count)
-                {
-                    _currentIndex++;
-                    img = _images[_currentIndex % _images.Count];
-                    attempts++;
-                }
-
-                selectedImages.Add(img);
-                _currentIndex++;
             }
 
-            // Apply and preload to Windows Explorer & DWM
-            var desktops = _vdService.GetAllDesktops();
             for (int i = 0; i < desktopCount; i++)
             {
-                if (_vdService.SetDesktopWallpaper(i, selectedImages[i]) && i < desktops.Count)
+                string target = selectedImages[i];
+                _seenDesktopGuids.Add(desktops[i].Id.ToString("D"));
+                if (!string.IsNullOrEmpty(target) && _vdService.SetDesktopWallpaper(i, target))
                 {
                     _runtimeSetGuids.Add(desktops[i].Id.ToString("D"));
                 }
@@ -303,16 +396,34 @@ namespace FluxDesk
 
         public void NextForDesktop(int desktopIndex)
         {
-            if (_images.Count == 0) return;
-
             var desktops = _vdService.GetAllDesktops();
+            if (desktopIndex < 0 || desktopIndex >= desktops.Count) return;
+
+            string ov = GetOverrideForIndex(desktopIndex);
+            if (!string.IsNullOrEmpty(ov))
+            {
+                if (_vdService.SetDesktopWallpaper(desktopIndex, ov))
+                {
+                    _runtimeSetGuids.Add(desktops[desktopIndex].Id.ToString("D"));
+                }
+                _seenDesktopGuids.Add(desktops[desktopIndex].Id.ToString("D"));
+                if (OnRotated != null)
+                {
+                    OnRotated();
+                }
+                return;
+            }
+
+            var pool = GetEffectiveFolderPool();
+            if (pool.Count == 0) return;
+
             var used = new HashSet<string>(desktops.Select(d => d.WallpaperPath).Where(p => !string.IsNullOrEmpty(p)), StringComparer.OrdinalIgnoreCase);
 
             string chosen = null;
-            for (int attempt = 0; attempt < _images.Count; attempt++)
+            for (int attempt = 0; attempt < pool.Count; attempt++)
             {
-                int idx = _rand.Next(_images.Count);
-                string candidate = _images[idx];
+                int idx = _rand.Next(pool.Count);
+                string candidate = pool[idx];
                 if (!used.Contains(candidate))
                 {
                     chosen = candidate;
@@ -322,10 +433,11 @@ namespace FluxDesk
 
             if (string.IsNullOrEmpty(chosen))
             {
-                chosen = _images[_rand.Next(_images.Count)];
+                chosen = pool[_rand.Next(pool.Count)];
             }
 
-            if (_vdService.SetDesktopWallpaper(desktopIndex, chosen) && desktopIndex >= 0 && desktopIndex < desktops.Count)
+            _seenDesktopGuids.Add(desktops[desktopIndex].Id.ToString("D"));
+            if (_vdService.SetDesktopWallpaper(desktopIndex, chosen))
             {
                 _runtimeSetGuids.Add(desktops[desktopIndex].Id.ToString("D"));
             }
@@ -338,19 +450,66 @@ namespace FluxDesk
 
         public void EnsureAllDesktopsAssigned()
         {
-            if (_images.Count == 0) return;
-
             BackupOriginalWallpapers();
             var desktops = _vdService.GetAllDesktops();
+            if (desktops.Count == 0) return;
+
+            var overrideSet = BuildOverrideSet();
+            var pool = GetEffectiveFolderPool();
             bool modified = false;
 
             for (int i = 0; i < desktops.Count; i++)
             {
-                if (string.IsNullOrEmpty(desktops[i].WallpaperPath) || !File.Exists(desktops[i].WallpaperPath))
+                string guidKey = desktops[i].Id.ToString("D");
+                bool isNewDesktop = !_seenDesktopGuids.Contains(guidKey);
+                string ov = GetOverrideForIndex(i);
+                string currentWp = desktops[i].WallpaperPath;
+
+                if (!string.IsNullOrEmpty(ov))
                 {
-                    NextForDesktop(i);
-                    modified = true;
+                    if (!string.Equals(currentWp, ov, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (_vdService.SetDesktopWallpaper(i, ov))
+                        {
+                            _runtimeSetGuids.Add(guidKey);
+                            modified = true;
+                        }
+                    }
+                    _seenDesktopGuids.Add(guidKey);
+                    continue;
                 }
+
+                // Revert Windows cloned override wallpaper when a new desktop is created
+                bool clonedOverride = isNewDesktop && !string.IsNullOrEmpty(currentWp) && overrideSet.Contains(currentWp);
+                bool missingOrInvalid = string.IsNullOrEmpty(currentWp) || !File.Exists(currentWp);
+
+                if ((clonedOverride || missingOrInvalid) && pool.Count > 0)
+                {
+                    var used = new HashSet<string>(desktops.Select(d => d.WallpaperPath).Where(p => !string.IsNullOrEmpty(p)), StringComparer.OrdinalIgnoreCase);
+                    string chosen = null;
+                    for (int attempt = 0; attempt < pool.Count; attempt++)
+                    {
+                        string candidate = pool[_rand.Next(pool.Count)];
+                        if (!used.Contains(candidate))
+                        {
+                            chosen = candidate;
+                            break;
+                        }
+                    }
+                    if (string.IsNullOrEmpty(chosen))
+                    {
+                        chosen = pool[_rand.Next(pool.Count)];
+                    }
+
+                    if (_vdService.SetDesktopWallpaper(i, chosen))
+                    {
+                        desktops[i].WallpaperPath = chosen;
+                        _runtimeSetGuids.Add(guidKey);
+                        modified = true;
+                    }
+                }
+
+                _seenDesktopGuids.Add(guidKey);
             }
 
             if (modified && OnRotated != null)
